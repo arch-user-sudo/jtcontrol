@@ -1,0 +1,19 @@
+# the daemon lives in its own repo now
+daemon/
+
+# android
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/.idea/
+*.apk
+*.aab
+
+# signing
+android/keystore.properties
+android/*.jks
+
+# misc
+__pycache__/
+*.pyc

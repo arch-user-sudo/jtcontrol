@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.JTControl" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#030303</item>
+        <item name="android:colorBackground">#030303</item>
+        <item name="android:colorAccent">#E8A03C</item>
+        <item name="android:statusBarColor">#030303</item>
+        <item name="android:navigationBarColor">#030303</item>
+        <item name="android:textColorPrimary">#FFFFFF</item>
+        <item name="android:textColorSecondary">#8C8C8C</item>
+        <item name="android:colorControlNormal">#8C8C8C</item>
+        <item name="android:colorControlActivated">#E8A03C</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+</resources>

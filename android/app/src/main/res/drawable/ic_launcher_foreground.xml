@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The JTLab menu pill: rounded outline, white at 30% flattened on the
+     background colour (no transparency). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:pathData="M33,46 L75,46 A8,8 0 0 1 75,62 L33,62 A8,8 0 0 1 33,46 Z"
+        android:fillColor="#00000000"
+        android:strokeColor="#4F4F4F"
+        android:strokeWidth="2" />
+</vector>
