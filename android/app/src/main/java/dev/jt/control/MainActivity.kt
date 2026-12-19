@@ -43,9 +43,6 @@ class MainActivity : Activity() {
     private lateinit var touchpad: TouchpadView
     private lateinit var statusText: TextView
     private lateinit var keyboardButton: ImageButton
-    private lateinit var keyRow: View
-    private lateinit var leftClickZone: View
-    private lateinit var rightClickZone: View
     private lateinit var textInput: EditText
     private lateinit var connectPanel: View
     private lateinit var peerList: LinearLayout
@@ -145,9 +142,6 @@ class MainActivity : Activity() {
         touchpad = findViewById(R.id.touchpad)
         statusText = findViewById(R.id.statusText)
         keyboardButton = findViewById(R.id.keyboardButton)
-        keyRow = findViewById(R.id.keyRow)
-        leftClickZone = findViewById(R.id.leftClickZone)
-        rightClickZone = findViewById(R.id.rightClickZone)
         textInput = findViewById(R.id.textInput)
         connectPanel = findViewById(R.id.connectPanel)
         peerList = findViewById(R.id.peerList)
@@ -165,6 +159,7 @@ class MainActivity : Activity() {
         smoothing = prefs.getBoolean("smoothing", true)
 
         wire()
+        watchIme()
         applyAccent(baseAccent)
         // Fill the whole panel, notch/cutout included.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
@@ -345,16 +340,6 @@ class MainActivity : Activity() {
             true
         }
 
-        // Invisible tap zones either side of the keyboard button.
-        leftClickZone.setOnClickListener {
-            flushMotionNow()
-            send("pointer button left click")
-        }
-        rightClickZone.setOnClickListener {
-            flushMotionNow()
-            send("pointer button right click")
-        }
-
         connectButton.setOnClickListener { manualConnect() }
         rescanButton.setOnClickListener { scan(autoConnect = false) }
 
@@ -400,13 +385,15 @@ class MainActivity : Activity() {
 
     private fun showConnectPanel() {
         connectPanel.visibility = View.VISIBLE
-        keyRow.visibility = View.INVISIBLE
+        keyboardButton.visibility = View.INVISIBLE
+        touchpad.clickZonesEnabled = false
         renderPeers(lastPeers)
     }
 
     private fun hideConnectPanel() {
         connectPanel.visibility = View.GONE
-        keyRow.visibility = View.VISIBLE
+        keyboardButton.visibility = View.VISIBLE
+        touchpad.clickZonesEnabled = true
     }
 
     private fun renderPeers(peers: List<Peer>) {
@@ -687,6 +674,25 @@ class MainActivity : Activity() {
     }
 
     /* ---------------- keyboard ---------------- */
+
+    /** Follow the real IME visibility: the keyboard can also be dismissed by
+     * a back gesture or the IME itself, not just by our button. */
+    private fun watchIme() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            return
+        }
+        window.decorView.setOnApplyWindowInsetsListener { view, insets ->
+            val shown = insets.isVisible(WindowInsets.Type.ime())
+            if (shown != imeVisible) {
+                imeVisible = shown
+                if (!shown) {
+                    textInput.isFocusableInTouchMode = false
+                }
+                updateKeyboardTint()
+            }
+            view.onApplyWindowInsets(insets)
+        }
+    }
 
     private fun toggleKeyboard() {
         val imm = getSystemService(InputMethodManager::class.java)

@@ -1,6 +1,7 @@
 package dev.jt.control
 
 import android.graphics.Color
+import android.os.SystemClock
 import java.io.BufferedReader
 import java.io.BufferedWriter
 import java.io.InputStreamReader
@@ -49,6 +50,7 @@ class ControlClient(
     private val queue = LinkedBlockingDeque<Entry>()
     @Volatile private var closed = false
     @Volatile private var finished = false
+    @Volatile private var lastInbound = 0L
     private var socket: Socket? = null
     @Volatile private var writer: BufferedWriter? = null
 
@@ -87,7 +89,8 @@ class ControlClient(
         runCatching { socket?.close() }
     }
 
-    /** Keeps the connection honest: the daemon answers PING with PONG. */
+    /** Keeps the connection honest: the daemon answers PING with PONG, so a
+     * silent link is detected instead of accepting input for minutes. */
     private fun heartbeatLoop() {
         while (!closed && !finished) {
             try {
@@ -96,6 +99,11 @@ class ControlClient(
                 return
             }
             if (closed || finished) {
+                return
+            }
+            val last = lastInbound
+            if (last != 0L && SystemClock.uptimeMillis() - last > LINK_TIMEOUT_MS) {
+                finish("link timeout")
                 return
             }
             send("PING")
@@ -125,9 +133,11 @@ class ControlClient(
             val greeting = reader.readLine()
                 ?: throw IllegalStateException("empty greeting")
             parseGreeting(greeting, out)
+            lastInbound = SystemClock.uptimeMillis()
 
             while (!closed) {
                 val line = reader.readLine() ?: break
+                lastInbound = SystemClock.uptimeMillis()
                 callback.onLine(line)
             }
             finish("connection closed")
@@ -226,6 +236,7 @@ class ControlClient(
     companion object {
         private const val CONNECT_TIMEOUT_MS = 4000
         private const val HEARTBEAT_MS = 1000L
+        private const val LINK_TIMEOUT_MS = 6000L
         private const val SEND_BUFFER = 8192
         private const val LOW_LATENCY_TOS = 0xB8
 

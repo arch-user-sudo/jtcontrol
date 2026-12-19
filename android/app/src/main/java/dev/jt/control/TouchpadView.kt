@@ -8,6 +8,7 @@ import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
+import kotlin.math.abs
 import kotlin.math.sqrt
 
 /**
@@ -17,7 +18,6 @@ import kotlin.math.sqrt
  *  - one finger tap         left click
  *  - one finger long press  hold the left button (drag windows/files)
  *  - two finger drag        scroll
- *  - two finger tap         right click
  *
  * Draws nothing; the gradient behind it is the whole look.
  */
@@ -36,19 +36,22 @@ class TouchpadView @JvmOverloads constructor(
     var sensitivity = 1.0f
     var scrollScale = 0.25f
 
+    /** Invisible click strips beside the keyboard button. */
+    var clickZonesEnabled = true
+
     /** Width of the left/right edge strips that scroll instead of moving. */
     val edgeWidth: Float get() = EDGE_DP * resources.displayMetrics.density
 
     private val pointers = SparseArray<PointF>()
     private val centroidPoint = PointF()
     private var mode = MODE_IDLE
+    private var zoneButton: String? = null
     private var lastX = 0f
     private var lastY = 0f
     private var moved = 0f
     private var scrollLastX = 0f
     private var scrollLastY = 0f
     private var twoFingerMoved = 0f
-    private var rightTapPending = false
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
     private val longPress = Runnable {
         if (mode == MODE_TAP_PENDING) {
@@ -66,8 +69,13 @@ class TouchpadView @JvmOverloads constructor(
                 lastX = event.x
                 lastY = event.y
                 moved = 0f
-                rightTapPending = false
-                if (event.x < edgeWidth || event.x > width - edgeWidth) {
+                zoneButton = null
+                if (inClickZone(event.x, event.y)) {
+                    // Invisible click strip: left of the keyboard button is
+                    // a left click, right of it a right click.
+                    zoneButton = if (event.x < width / 2f) "left" else "right"
+                    mode = MODE_ZONE
+                } else if (event.x < edgeWidth || event.x > width - edgeWidth) {
                     // Edge strips act as a scrollbar: vertical drag only.
                     mode = MODE_EDGE_SCROLL
                 } else {
@@ -86,6 +94,12 @@ class TouchpadView @JvmOverloads constructor(
                     event.getY(event.actionIndex),
                 )
                 if (pointers.size() == 2) {
+                    if (mode == MODE_DRAG) {
+                        // The second finger turns a drag into a scroll;
+                        // release the held button or it sticks down.
+                        listener?.onButton("left", false)
+                    }
+                    zoneButton = null
                     mode = MODE_SCROLL_PENDING
                     val centroid = centroid()
                     scrollLastX = centroid.x
@@ -108,12 +122,14 @@ class TouchpadView @JvmOverloads constructor(
                         return true
                     }
                     moved += sqrt(dx * dx + dy * dy)
+                    if (mode == MODE_ZONE && moved > touchSlop) {
+                        // Dragged out of the click strip: keep moving.
+                        zoneButton = null
+                        mode = MODE_MOVE
+                    }
                     if (mode == MODE_TAP_PENDING && moved > touchSlop) {
                         removeCallbacks(longPress)
                         mode = MODE_MOVE
-                    }
-                    if (rightTapPending && moved > touchSlop) {
-                        rightTapPending = false
                     }
                     if (mode == MODE_MOVE || mode == MODE_DRAG) {
                         listener?.onMove(dx * sensitivity, dy * sensitivity)
@@ -141,11 +157,6 @@ class TouchpadView @JvmOverloads constructor(
                     lastX = point.x
                     lastY = point.y
                     moved = 0f
-                    if (mode == MODE_SCROLL_PENDING) {
-                        // Both fingers lifted without scrolling: right click
-                        // once the last finger is up.
-                        rightTapPending = true
-                    }
                     if (mode == MODE_SCROLL || mode == MODE_SCROLL_PENDING) {
                         mode = MODE_MOVE
                     }
@@ -153,16 +164,12 @@ class TouchpadView @JvmOverloads constructor(
             }
             MotionEvent.ACTION_UP -> {
                 removeCallbacks(longPress)
-                if (rightTapPending) {
-                    rightTapPending = false
-                    click("right")
-                } else {
-                    when (mode) {
-                        MODE_TAP_PENDING -> click("left")
-                        MODE_DRAG -> listener?.onButton("left", false)
-                        MODE_SCROLL_PENDING -> click("right")
-                    }
+                when (mode) {
+                    MODE_ZONE -> zoneButton?.let { click(it) }
+                    MODE_TAP_PENDING -> click("left")
+                    MODE_DRAG -> listener?.onButton("left", false)
                 }
+                zoneButton = null
                 mode = MODE_IDLE
                 pointers.clear()
                 performClick()
@@ -174,10 +181,25 @@ class TouchpadView @JvmOverloads constructor(
                 }
                 mode = MODE_IDLE
                 pointers.clear()
-                rightTapPending = false
+                zoneButton = null
             }
         }
         return true
+    }
+
+    /** True inside the invisible click strips: the band the keyboard button
+     * row occupies, minus the button itself. */
+    private fun inClickZone(x: Float, y: Float): Boolean {
+        if (!clickZonesEnabled) {
+            return false
+        }
+        val density = resources.displayMetrics.density
+        val fromBottom = height - y
+        if (fromBottom < CLICK_ZONE_BOTTOM_DP * density
+                || fromBottom > CLICK_ZONE_TOP_DP * density) {
+            return false
+        }
+        return abs(x - width / 2f) > KEYBOARD_HALF_DP * density
     }
 
     override fun performClick(): Boolean {
@@ -219,7 +241,13 @@ class TouchpadView @JvmOverloads constructor(
         private const val MODE_SCROLL_PENDING = 4
         private const val MODE_SCROLL = 5
         private const val MODE_EDGE_SCROLL = 6
+        private const val MODE_ZONE = 7
         private const val LONG_PRESS_MS = 350L
         private const val EDGE_DP = 40f
+        /* Mirrors the keyboard button row: 44dp button 12dp from the bottom,
+         * with 36dp click strips centred beside it. */
+        private const val CLICK_ZONE_BOTTOM_DP = 16f
+        private const val CLICK_ZONE_TOP_DP = 52f
+        private const val KEYBOARD_HALF_DP = 22f
     }
 }
