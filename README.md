@@ -3,6 +3,15 @@
 Control a PC running **jtlabwc** from an Android phone over Wi-Fi: move the
 pointer, click, scroll and type on the normal keyboard.
 
+!!!NB TURN OFF WIFI POWER SAVING FOR NETWORK MANAGER
+!!!NB TURN OFF WIFI POWER SAVING FOR NETWORK MANAGER
+!!!NB TURN OFF WIFI POWER SAVING FOR NETWORK MANAGER
+!!!NB TURN OFF WIFI POWER SAVING FOR NETWORK MANAGER
+!!!NB TURN OFF WIFI POWER SAVING FOR NETWORK MANAGER
+!!!NB TURN OFF WIFI POWER SAVING FOR NETWORK MANAGER
+
+!!!NB TURN OFF WIFI POWER SAVING FOR NETWORK MANAGER
+
 ```
  Android app (JT Control)                 PC (one jtcontrold per machine)
  ┌──────────────────────────┐  Wi-Fi   ┌─────────────────────────────────┐
