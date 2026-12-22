@@ -118,15 +118,19 @@ class TouchpadView @JvmOverloads constructor(
                 }
                 if (pointers.size() == 1) {
                     val point = pointers.valueAt(0)
-                    val dx = point.x - lastX
                     val dy = point.y - lastY
-                    lastX = point.x
                     lastY = point.y
                     if (mode == MODE_EDGE_SCROLL) {
+                        // Edge scrolling is vertical only: no need for dx.
+                        lastX = point.x
                         scroll(0f, -dy * scrollScale)
                         return true
                     }
-                    moved += sqrt(dx * dx + dy * dy)
+                    val dx = point.x - lastX
+                    lastX = point.x
+                    if (moved <= touchSlop) {
+                        moved += sqrt(dx * dx + dy * dy)
+                    }
                     if (mode == MODE_ZONE && moved > touchSlop) {
                         // Dragged out of the click strip: keep moving.
                         zoneButton = null
@@ -145,7 +149,11 @@ class TouchpadView @JvmOverloads constructor(
                     val dy = centroid.y - scrollLastY
                     scrollLastX = centroid.x
                     scrollLastY = centroid.y
-                    twoFingerMoved += sqrt(dx * dx + dy * dy)
+                    // Path length only matters until the slop is crossed;
+                    // skip the sqrt after that.
+                    if (twoFingerMoved <= touchSlop) {
+                        twoFingerMoved += sqrt(dx * dx + dy * dy)
+                    }
                     if (mode == MODE_SCROLL_PENDING && twoFingerMoved > touchSlop) {
                         mode = MODE_SCROLL
                     }
