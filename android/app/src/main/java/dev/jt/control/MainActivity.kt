@@ -326,6 +326,13 @@ class MainActivity : Activity() {
                 pendingScrollDy -= dy
                 scheduleFlush()
             }
+
+            override fun onScrollEnd() {
+                // Flush the last deltas before closing the axis sequence,
+                // or the tail of the scroll would arrive after the stop.
+                flushMotionNow()
+                send("pointer scroll stop")
+            }
         }
 
         touchpad.setOnClickListener {

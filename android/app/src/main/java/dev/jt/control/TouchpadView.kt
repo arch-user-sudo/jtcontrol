@@ -30,6 +30,9 @@ class TouchpadView @JvmOverloads constructor(
         fun onMove(dx: Float, dy: Float)
         fun onButton(button: String, down: Boolean)
         fun onScroll(dx: Float, dy: Float)
+
+        /** The scroll gesture ended: no more deltas until a new one starts. */
+        fun onScrollEnd()
     }
 
     var listener: Listener? = null
@@ -52,6 +55,8 @@ class TouchpadView @JvmOverloads constructor(
     private var scrollLastX = 0f
     private var scrollLastY = 0f
     private var twoFingerMoved = 0f
+    private var edgeGesture = false
+    private var scrolling = false
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
     private val longPress = Runnable {
         if (mode == MODE_TAP_PENDING) {
@@ -70,6 +75,7 @@ class TouchpadView @JvmOverloads constructor(
                 lastY = event.y
                 moved = 0f
                 zoneButton = null
+                edgeGesture = false
                 if (inClickZone(event.x, event.y)) {
                     // Invisible click strip: left of the keyboard button is
                     // a left click, right of it a right click.
@@ -77,6 +83,7 @@ class TouchpadView @JvmOverloads constructor(
                     mode = MODE_ZONE
                 } else if (event.x < edgeWidth || event.x > width - edgeWidth) {
                     // Edge strips act as a scrollbar: vertical drag only.
+                    edgeGesture = true
                     mode = MODE_EDGE_SCROLL
                 } else {
                     mode = MODE_TAP_PENDING
@@ -84,27 +91,25 @@ class TouchpadView @JvmOverloads constructor(
                 }
             }
             MotionEvent.ACTION_POINTER_DOWN -> {
-                if (mode == MODE_EDGE_SCROLL) {
-                    return true
-                }
                 removeCallbacks(longPress)
                 track(
                     event.getPointerId(event.actionIndex),
                     event.getX(event.actionIndex),
                     event.getY(event.actionIndex),
                 )
-                if (pointers.size() == 2) {
+                if (pointers.size() >= 2) {
                     if (mode == MODE_DRAG) {
                         // The second finger turns a drag into a scroll;
                         // release the held button or it sticks down.
                         listener?.onButton("left", false)
                     }
                     zoneButton = null
-                    mode = MODE_SCROLL_PENDING
-                    val centroid = centroid()
-                    scrollLastX = centroid.x
-                    scrollLastY = centroid.y
-                    twoFingerMoved = 0f
+                    if (mode != MODE_SCROLL) {
+                        mode = MODE_SCROLL_PENDING
+                    }
+                    // The centroid jumps when a finger appears; restart
+                    // from it so the jump is not sent as scroll.
+                    resetScrollReference()
                 }
             }
             MotionEvent.ACTION_MOVE -> {
@@ -118,7 +123,7 @@ class TouchpadView @JvmOverloads constructor(
                     lastX = point.x
                     lastY = point.y
                     if (mode == MODE_EDGE_SCROLL) {
-                        listener?.onScroll(0f, -dy * scrollScale)
+                        scroll(0f, -dy * scrollScale)
                         return true
                     }
                     moved += sqrt(dx * dx + dy * dy)
@@ -146,24 +151,42 @@ class TouchpadView @JvmOverloads constructor(
                     }
                     if (mode == MODE_SCROLL) {
                         // Natural scrolling: content follows the fingers.
-                        listener?.onScroll(-dx * scrollScale, -dy * scrollScale)
+                        scroll(-dx * scrollScale, -dy * scrollScale)
                     }
                 }
             }
             MotionEvent.ACTION_POINTER_UP -> {
                 pointers.remove(event.getPointerId(event.actionIndex))
-                if (pointers.size() == 1) {
+                if (pointers.size() >= 1) {
                     val point = pointers.valueAt(0)
                     lastX = point.x
                     lastY = point.y
                     moved = 0f
-                    if (mode == MODE_SCROLL || mode == MODE_SCROLL_PENDING) {
+                }
+                if (pointers.size() >= 2) {
+                    // Same jump in reverse: restart from the new centroid.
+                    resetScrollReference()
+                } else if (pointers.size() == 1) {
+                    // One finger left: the scroll sequence is over even
+                    // though the touch is not.
+                    endScroll()
+                    if (mode == MODE_SCROLL_PENDING) {
                         mode = MODE_MOVE
+                    } else if (mode == MODE_SCROLL) {
+                        if (edgeGesture) {
+                            mode = MODE_EDGE_SCROLL
+                        } else {
+                            // Stay in scroll until the last finger lifts:
+                            // switching to pointer movement here made the
+                            // cursor jump out of the scroll.
+                            resetScrollReference()
+                        }
                     }
                 }
             }
             MotionEvent.ACTION_UP -> {
                 removeCallbacks(longPress)
+                endScroll()
                 when (mode) {
                     MODE_ZONE -> zoneButton?.let { click(it) }
                     MODE_TAP_PENDING -> click("left")
@@ -176,6 +199,7 @@ class TouchpadView @JvmOverloads constructor(
             }
             MotionEvent.ACTION_CANCEL -> {
                 removeCallbacks(longPress)
+                endScroll()
                 if (mode == MODE_DRAG) {
                     listener?.onButton("left", false)
                 }
@@ -231,6 +255,30 @@ class TouchpadView @JvmOverloads constructor(
         val count = pointers.size().coerceAtLeast(1)
         centroidPoint.set(x / count, y / count)
         return centroidPoint
+    }
+
+    /** Restart the scroll baseline at the current centroid, dropping the
+     * jump a finger landing or lifting would otherwise scroll. */
+    private fun resetScrollReference() {
+        val centroid = centroid()
+        scrollLastX = centroid.x
+        scrollLastY = centroid.y
+        twoFingerMoved = 0f
+    }
+
+    private fun scroll(dx: Float, dy: Float) {
+        scrolling = true
+        listener?.onScroll(dx, dy)
+    }
+
+    /** Ends the axis sequence. Finger scrolling must be terminated with a
+     * stop event: clients (browsers especially) otherwise treat every later
+     * scroll as a continuation of the same gesture. */
+    private fun endScroll() {
+        if (scrolling) {
+            scrolling = false
+            listener?.onScrollEnd()
+        }
     }
 
     companion object {
