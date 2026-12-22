@@ -22,8 +22,8 @@ android {
         targetSdk = 34
         // Overridable from the release workflow: -PversionName=1.2.3
         // -PversionCode=42.
-        versionCode = (providers.gradleProperty("versionCode").orNull ?: "2").toInt()
-        versionName = providers.gradleProperty("versionName").orNull ?: "0.1.1"
+        versionCode = (providers.gradleProperty("versionCode").orNull ?: "3").toInt()
+        versionName = providers.gradleProperty("versionName").orNull ?: "0.1.2"
     }
 
     signingConfigs {
