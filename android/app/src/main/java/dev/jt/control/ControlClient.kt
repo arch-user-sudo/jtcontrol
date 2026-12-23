@@ -51,7 +51,7 @@ class ControlClient(
     @Volatile private var closed = false
     @Volatile private var finished = false
     @Volatile private var lastInbound = 0L
-    private var socket: Socket? = null
+    @Volatile private var socket: Socket? = null
     @Volatile private var writer: BufferedWriter? = null
 
     fun start() {
@@ -179,7 +179,12 @@ class ControlClient(
                 // one flush instead of one per line.
                 batch.clear()
                 batch.add(first)
-                queue.drainTo(batch)
+                // Same lock as sendMotion's peekLast/pollLast pair: a
+                // concurrent drain could otherwise remove a Line that
+                // sendMotion is about to replace with a coalesced Motion.
+                synchronized(queue) {
+                    queue.drainTo(batch)
+                }
                 var stop = false
                 for (entry in batch) {
                     if (entry == Entry.Stop) {
