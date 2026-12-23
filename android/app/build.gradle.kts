@@ -23,7 +23,7 @@ android {
         // Overridable from the release workflow: -PversionName=1.2.3
         // -PversionCode=42.
         versionCode = (providers.gradleProperty("versionCode").orNull ?: "4").toInt()
-        versionName = providers.gradleProperty("versionName").orNull ?: "0.1.3"
+        versionName = providers.gradleProperty("versionName").orNull ?: "0.1.5"
     }
 
     signingConfigs {
