@@ -33,6 +33,9 @@ class TouchpadView @JvmOverloads constructor(
 
         /** The scroll gesture ended: no more deltas until a new one starts. */
         fun onScrollEnd()
+
+        /** Both click strips were tapped together: open the settings. */
+        fun onMenu()
     }
 
     var listener: Listener? = null
@@ -57,6 +60,7 @@ class TouchpadView @JvmOverloads constructor(
     private var twoFingerMoved = 0f
     private var edgeGesture = false
     private var scrolling = false
+    private var chordPending = false
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
     private val longPress = Runnable {
         if (mode == MODE_TAP_PENDING) {
@@ -76,6 +80,7 @@ class TouchpadView @JvmOverloads constructor(
                 moved = 0f
                 zoneButton = null
                 edgeGesture = false
+                chordPending = false
                 if (inClickZone(event.x, event.y)) {
                     // Invisible click strip: left of the keyboard button is
                     // a left click, right of it a right click.
@@ -98,6 +103,16 @@ class TouchpadView @JvmOverloads constructor(
                     event.getY(event.actionIndex),
                 )
                 if (pointers.size() >= 2) {
+                    if (pointers.size() == 2) {
+                        // Both click strips held at once: open the settings
+                        // when they lift without scrolling.
+                        val first = pointers.valueAt(0)
+                        val second = pointers.valueAt(1)
+                        val firstSide = zoneSide(first.x, first.y)
+                        val secondSide = zoneSide(second.x, second.y)
+                        chordPending = firstSide != 0 && secondSide != 0 &&
+                            firstSide != secondSide
+                    }
                     if (mode == MODE_DRAG) {
                         // The second finger turns a drag into a scroll;
                         // release the held button or it sticks down.
@@ -156,6 +171,7 @@ class TouchpadView @JvmOverloads constructor(
                     }
                     if (mode == MODE_SCROLL_PENDING && twoFingerMoved > touchSlop) {
                         mode = MODE_SCROLL
+                        chordPending = false
                     }
                     if (mode == MODE_SCROLL) {
                         // Natural scrolling: content follows the fingers.
@@ -175,6 +191,12 @@ class TouchpadView @JvmOverloads constructor(
                     // Same jump in reverse: restart from the new centroid.
                     resetScrollReference()
                 } else if (pointers.size() == 1) {
+                    if (chordPending && mode == MODE_SCROLL_PENDING) {
+                        // Left and right click strips tapped together: the
+                        // touch never became a scroll, so it is a chord.
+                        chordPending = false
+                        listener?.onMenu()
+                    }
                     // One finger left: the scroll sequence is over even
                     // though the touch is not.
                     endScroll()
@@ -201,6 +223,7 @@ class TouchpadView @JvmOverloads constructor(
                     MODE_DRAG -> listener?.onButton("left", false)
                 }
                 zoneButton = null
+                chordPending = false
                 mode = MODE_IDLE
                 pointers.clear()
                 performClick()
@@ -214,6 +237,7 @@ class TouchpadView @JvmOverloads constructor(
                 mode = MODE_IDLE
                 pointers.clear()
                 zoneButton = null
+                chordPending = false
             }
         }
         return true
@@ -232,6 +256,14 @@ class TouchpadView @JvmOverloads constructor(
             return false
         }
         return abs(x - width / 2f) > KEYBOARD_HALF_DP * density
+    }
+
+    /** -1 in the left click strip, 1 in the right one, 0 elsewhere. */
+    private fun zoneSide(x: Float, y: Float): Int {
+        if (!inClickZone(x, y)) {
+            return 0
+        }
+        return if (x < width / 2f) -1 else 1
     }
 
     override fun performClick(): Boolean {

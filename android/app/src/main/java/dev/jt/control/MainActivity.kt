@@ -333,6 +333,10 @@ class MainActivity : Activity() {
                 flushMotionNow()
                 send("pointer scroll stop")
             }
+
+            override fun onMenu() {
+                openMenu()
+            }
         }
 
         touchpad.setOnClickListener {
@@ -343,7 +347,9 @@ class MainActivity : Activity() {
 
         keyboardButton.setOnClickListener { toggleKeyboard() }
         keyboardButton.setOnLongClickListener {
-            openMenu()
+            // Open the Slab Hub on the PC: the daemon forwards "hub" to
+            // jtlabwc's control socket, which launches jthub.
+            send("hub")
             true
         }
 
@@ -619,6 +625,7 @@ class MainActivity : Activity() {
                     which < lastPeers.size -> {
                         val peer = lastPeers[which]
                         connect(peer.host, peer.port)
+                        return@setItems
                     }
                     which == lastPeers.size -> promptNumber(
                         "Sensitivity",
@@ -633,6 +640,7 @@ class MainActivity : Activity() {
                     which == lastPeers.size + 2 -> {
                         acceleration = !acceleration
                         prefs.edit().putBoolean("acceleration", acceleration).apply()
+                        reopenMenu()
                     }
                     which == lastPeers.size + 3 -> {
                         smoothing = !smoothing
@@ -641,6 +649,7 @@ class MainActivity : Activity() {
                             filterX.reset()
                             filterY.reset()
                         }
+                        reopenMenu()
                     }
                     else -> promptToken()
                 }
@@ -649,11 +658,17 @@ class MainActivity : Activity() {
             .show()
     }
 
+    /** Show the menu again after a change so the settings stay on screen. */
+    private fun reopenMenu() {
+        handler.post { openMenu() }
+    }
+
     private fun promptNumber(title: String, key: String, fallback: Float, apply: (Float) -> Unit) {
         val input = EditText(this)
         input.inputType =
             InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
         input.setText(prefs.getFloat(key, fallback).toString())
+        var changed = false
         AlertDialog.Builder(this)
             .setTitle(title)
             .setView(input)
@@ -661,8 +676,10 @@ class MainActivity : Activity() {
                 val value = input.text.toString().toFloatOrNull() ?: return@setPositiveButton
                 prefs.edit().putFloat(key, value).apply()
                 apply(value)
+                changed = true
             }
             .setNegativeButton(android.R.string.cancel, null)
+            .setOnDismissListener { if (changed) reopenMenu() }
             .show()
     }
 
@@ -670,13 +687,16 @@ class MainActivity : Activity() {
         val input = EditText(this)
         input.setText(prefs.getString("token", ""))
         input.hint = "daemon token (empty: none)"
+        var changed = false
         AlertDialog.Builder(this)
             .setTitle("Token")
             .setView(input)
             .setPositiveButton(android.R.string.ok) { _, _ ->
                 prefs.edit().putString("token", input.text.toString()).apply()
+                changed = true
             }
             .setNegativeButton(android.R.string.cancel, null)
+            .setOnDismissListener { if (changed) reopenMenu() }
             .show()
     }
 
